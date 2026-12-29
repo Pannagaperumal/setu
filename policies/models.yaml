@@ -1,0 +1,21 @@
+# Read by Suraksha, only with docker-compose.suraksha.yml. Changes apply on the next request.
+# Setu sends: user, model (the name in config.json) and max_cost_usd (the most the request can cost).
+policies:
+  - name: daksha_stays_local
+    rules:
+      - if:
+          tool: llm_chat
+          args_match:
+            user: daksha
+            model_pattern: '^(?!local$)'
+        action: BLOCK
+        reason: "Daksha's documents may only go to the local model"
+
+  - name: cost_per_request
+    rules:
+      - if:
+          tool: llm_chat
+          args_match:
+            max_cost_usd_gt: 1
+        action: BLOCK
+        reason: "One request may cost at most $1"

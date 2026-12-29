@@ -42,12 +42,13 @@ type Gateway struct {
 	attempts  *prometheus.CounterVec
 	metrics   http.Handler
 	adminKey  string
+	suraksha  *Suraksha // nil if not used
 }
 
-// New makes a gateway. Without an admin key there is no admin panel.
-func New(c *config.Config, s *store.Store, b *budget.Budget, u *usage.Pipeline, adminKey string) *Gateway {
+// New makes a gateway. Without an admin key there is no admin panel, and without Suraksha no policy check.
+func New(c *config.Config, s *store.Store, b *budget.Budget, u *usage.Pipeline, adminKey string, suraksha *Suraksha) *Gateway {
 	g := &Gateway{
-		config: c, adminKey: adminKey, store: s, budget: b, usage: u,
+		config: c, adminKey: adminKey, suraksha: suraksha, store: s, budget: b, usage: u,
 		providers: map[string]provider.Provider{}, breakers: map[string]*breaker{},
 		auth: &auth{store: s, known: map[string]cachedUser{}},
 		requests: prometheus.NewCounterVec(prometheus.CounterOpts{
@@ -213,6 +214,18 @@ func (g *Gateway) chat(w http.ResponseWriter, r *http.Request, user store.User) 
 		CreatedAt: timestamppb.New(now), CostNanos: highest, Status: usagepb.Status_STATUS_LOST, Estimated: true,
 	}
 	w.Header().Set("X-Request-Id", event.RequestId)
+	if g.suraksha != nil {
+		ok, reason, err := g.suraksha.allows(ctx, event.RequestId, user.Name, req.alias, highest)
+		if err != nil {
+			slog.Error("Suraksha gave no usable answer, request refused", "request", event.RequestId, "error", err)
+			fail(w, http.StatusServiceUnavailable, "unavailable", "the policy check can't be done right now")
+			return
+		}
+		if !ok {
+			fail(w, http.StatusForbidden, "blocked_by_policy", "not allowed: "+reason)
+			return
+		}
+	}
 	reserveCtx, cancelReserve := context.WithTimeout(ctx, 3*time.Second)
 	err = g.budget.Reserve(reserveCtx, event, user.BudgetNanos, now.Add(limit+limit/2))
 	cancelReserve()

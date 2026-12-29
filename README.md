@@ -64,9 +64,10 @@ sequenceDiagram
 | The app disconnects | Setu reads the reply to the end, because only then does the provider say what it cost |
 | PostgreSQL is down | Known keys keep working for up to 10 minutes. Usage waits in NATS |
 | Redis or NATS is down | New requests get a 503. Without them Setu can't check a budget or record usage |
+| Suraksha is down, if you use it | New requests get a 503. Without it, Setu never asks |
 | Setu is killed | Its open requests are charged what was reserved, and marked as lost |
 
-The failure test breaks all of these on purpose, except the disconnecting app.
+The failure test breaks all of these on purpose, except the disconnecting app and Suraksha, which has its own test.
 
 ## Results
 
@@ -131,6 +132,39 @@ Any other server that speaks the OpenAI chat API works too: add it under `provid
 
 Set `SETU_ADMIN_KEY` in `.env` (at least 24 characters) and open <http://localhost:8080/admin/>. It shows spending per day, model and provider, creates and revokes keys, changes budgets, and lists every request. Without the key the panel is off.
 
+## Works with
+
+Setu is complete on its own. These connections are optional and off by default:
+
+```mermaid
+flowchart LR
+    D["Daksha<br/>answers from your documents"] -.->|"optional"| S["Setu"]
+    X["Any app with an OpenAI client"] --> S
+    S -.->|"optional: may this user<br/>use this model?"| K["Suraksha<br/>allow or block"]
+    S --> M["Models"]
+```
+
+| Project | Without the connection | With it | If the other side is down |
+|---|---|---|---|
+| [Daksha](https://github.com/Pannagaperumal/Daksha-dev) | Talks to its local model directly | Sends its chat through Setu | Daksha shows an error. It never switches to another model on its own |
+| [Suraksha](https://github.com/Pannagaperumal/Suraksha) | Setu checks only keys and budgets | Suraksha's policies decide who may use which model, and how much one request may cost | Requests are refused |
+
+**Add Suraksha.** Fill in the two Suraksha keys in `.env`, then:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.suraksha.yml up --build -d
+```
+
+The rules are in [`policies/models.yaml`](policies/models.yaml). To use a Suraksha that already runs, set `SURAKSHA_URL` and `SURAKSHA_API_KEY` for Setu instead.
+
+**Start everything with one command.** With Daksha set up in a folder next to this one:
+
+```bash
+./system.sh
+```
+
+It starts Suraksha, Setu, the local models and Daksha, and makes the keys they need. The request ID is the same in Daksha's log, Setu's ledger and Suraksha's audit log, so you can follow one question through all of them.
+
 ## API
 
 | Request | Key | Purpose |
@@ -152,15 +186,16 @@ Every reply carries `X-Request-Id`, the ID in the ledger, and `X-Setu-Provider`.
 - **A small budget can refuse a request it could have paid for**, because the highest possible cost is reserved. A lower `max_tokens` helps.
 - **Each process pauses providers on its own.** Several gateways don't share this.
 - **`/metrics` needs no key.** Don't expose it to the internet.
-- **Tested with fake providers only.** No real provider has been called yet.
+- **Tested with one real model**, Qwen2.5 1.5B on llama.cpp. No cloud provider has been called yet.
+- **A chat doesn't wait for a person.** If Suraksha answers "ask a person", the request is refused.
 - **There are no database migrations yet.**
 
 ## Development
 
 ```bash
 go vet ./... && go test -race ./...                    # no Docker needed
-go test -tags e2e -v -run TestFailures ./test          # needs Docker
-go test -tags e2e -v -run TestLoad ./test              # the speed table
+go test -count=1 -tags e2e -v -run TestFailures ./test          # needs Docker
+go test -count=1 -tags e2e -v -run TestLoad ./test              # the speed table
 ```
 
 ## License
