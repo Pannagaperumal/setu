@@ -29,7 +29,8 @@ const help = `Usage:
   setu keys revoke -prefix setu_abc      stop a key from working
 
 Environment: DATABASE_URL, REDIS_URL, NATS_URL, SETU_CONFIG (config.json), SETU_ADDR (:8080),
-SETU_ADMIN_KEY (turns on the admin panel at /admin/, at least 24 characters)
+SETU_ADMIN_KEY (turns on the admin panel at /admin/, at least 24 characters),
+SURAKSHA_URL and SURAKSHA_API_KEY (optional: ask Suraksha before each request)
 `
 
 func main() {
@@ -121,9 +122,13 @@ func serve(ctx context.Context) error {
 	if adminKey != "" && len(adminKey) < 24 {
 		return errors.New("SETU_ADMIN_KEY is too short, use at least 24 characters")
 	}
+	suraksha, err := gateway.NewSuraksha(os.Getenv("SURAKSHA_URL"), os.Getenv("SURAKSHA_API_KEY"))
+	if err != nil {
+		return err
+	}
 	limit := time.Duration(c.MaxRequestSeconds) * time.Second
 	server := &http.Server{
-		Addr: env("SETU_ADDR", ":8080"), Handler: gateway.New(c, s, b, u, adminKey).Handler(),
+		Addr: env("SETU_ADDR", ":8080"), Handler: gateway.New(c, s, b, u, adminKey, suraksha).Handler(),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute,
 	}
 	background, stopBackground := context.WithCancel(context.Background())
@@ -133,7 +138,7 @@ func serve(ctx context.Context) error {
 
 	failed := make(chan error, 1)
 	go func() { failed <- server.ListenAndServe() }()
-	slog.Info("setu is listening", "address", server.Addr, "models", len(c.Models))
+	slog.Info("setu is listening", "address", server.Addr, "models", len(c.Models), "suraksha", suraksha != nil)
 	select {
 	case err := <-failed:
 		return err

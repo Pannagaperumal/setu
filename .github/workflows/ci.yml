@@ -43,3 +43,15 @@ jobs:
       - run: docker compose up -d --build --wait
       - run: curl -sf --retry 20 --retry-delay 1 --retry-all-errors localhost:8080/readyz
       - run: docker compose exec -T setu /setu keys create -user ci -budget 1
+
+  suraksha:
+    name: With Suraksha
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.suraksha.yml
+    steps:
+      - uses: actions/checkout@v4
+      - run: for n in POSTGRES_PASSWORD SURAKSHA_API_KEY SURAKSHA_APPROVER_KEY; do echo "$n=$(openssl rand -hex 24)"; done > .env
+      - run: docker compose up -d --build --wait
+      - run: test/suraksha.sh
