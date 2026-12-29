@@ -194,8 +194,8 @@ Every reply carries `X-Request-Id`, the ID in the ledger, and `X-Setu-Provider`.
 
 ```bash
 go vet ./... && go test -race ./...                    # no Docker needed
-go test -tags e2e -v -run TestFailures ./test          # needs Docker
-go test -tags e2e -v -run TestLoad ./test              # the speed table
+go test -count=1 -tags e2e -v -run TestFailures ./test          # needs Docker
+go test -count=1 -tags e2e -v -run TestLoad ./test              # the speed table
 ```
 
 ## License

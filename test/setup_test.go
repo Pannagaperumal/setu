@@ -3,7 +3,7 @@
 // Package test runs two real gateways with real PostgreSQL, Redis and NATS, and breaks them.
 // Only the model providers are fake.
 //
-//	go test -tags e2e -v ./test
+//	go test -count=1 -tags e2e -v ./test
 package test
 
 import (
