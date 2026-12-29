@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package setu.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/pannagaperumal/setu/internal/usagepb";
+
+// UsageEvent says what one request cost. The gateway sends exactly one kind of
+// event per request, and the ledger keeps the first one it sees for each request_id.
+message UsageEvent {
+  string request_id = 1;
+  int64 user_id = 2;
+  // The model name that the client asked for.
+  string model = 3;
+  // Who answered, and with which of its models. Empty if nobody did.
+  string provider = 4;
+  string provider_model = 5;
+  int64 input_tokens = 6;
+  int64 output_tokens = 7;
+  // Billionths of a US dollar.
+  int64 cost_nanos = 8;
+  Status status = 9;
+  // True if the provider did not report the tokens, so they were estimated.
+  bool estimated = 10;
+  google.protobuf.Timestamp created_at = 11;
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  // The client got a complete reply.
+  STATUS_OK = 1;
+  // No provider answered. Costs nothing.
+  STATUS_FAILED = 2;
+  // The provider stopped in the middle of the reply.
+  STATUS_INTERRUPTED = 3;
+  // The gateway died during the request. Charged at the reserved maximum.
+  STATUS_LOST = 4;
+}

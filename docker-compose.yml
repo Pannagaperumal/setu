@@ -1,0 +1,54 @@
+services:
+  setu:
+    build: .
+    ports: ["127.0.0.1:${SETU_PORT:-8080}:8080"]
+    environment:
+      DATABASE_URL: postgres://setu:${POSTGRES_PASSWORD:?copy .env.example to .env}@postgres/setu
+      REDIS_URL: redis://redis:6379/0
+      NATS_URL: nats://nats:4222
+      SETU_CONFIG: /config.json
+      SETU_ADMIN_KEY: ${SETU_ADMIN_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes: ["./config.json:/config.json:ro"]
+    # Lets the config reach a model server on this computer, as http://host.docker.internal:8081/v1
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      nats: { condition: service_healthy }
+    stop_grace_period: 1m
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17-alpine
+    ports: ["127.0.0.1:${POSTGRES_PORT:-5433}:5432"]
+    environment:
+      POSTGRES_USER: setu
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck: { test: pg_isready -U setu -h 127.0.0.1, interval: 1s, retries: 30 }
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # Every change is on disk before Redis answers, and nothing is thrown away when memory is full.
+    # Otherwise a crash could forget money that was already spent.
+    command: redis-server --appendonly yes --appendfsync always --maxmemory-policy noeviction
+    ports: ["127.0.0.1:${REDIS_PORT:-6380}:6379"]
+    volumes: ["redis:/data"]
+    healthcheck: { test: redis-cli ping, interval: 1s, retries: 30 }
+    restart: unless-stopped
+
+  nats:
+    image: nats:2-alpine
+    command: -js -sd /data -m 8222
+    ports: ["127.0.0.1:${NATS_PORT:-4223}:4222"]
+    volumes: ["nats:/data"]
+    healthcheck: { test: wget -qO- http://127.0.0.1:8222/healthz, interval: 1s, retries: 30 }
+    restart: unless-stopped
+
+volumes:
+  postgres:
+  redis:
+  nats:

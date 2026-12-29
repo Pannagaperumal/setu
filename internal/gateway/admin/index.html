@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setu admin</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<noscript>The admin panel needs JavaScript.</noscript>
+
+<main id="login" hidden>
+  <form id="login-form">
+    <h1>Setu admin</h1>
+    <label for="admin-key">Admin key</label>
+    <input id="admin-key" type="password" autocomplete="current-password" required>
+    <p class="hint">The value of SETU_ADMIN_KEY on the server. It is kept until you close this tab.</p>
+    <p class="error" id="login-error" role="alert"></p>
+    <button class="primary">Sign in</button>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <header>
+    <strong>Setu</strong>
+    <nav aria-label="Main">
+      <a href="#/overview">Overview</a>
+      <a href="#/users">Users</a>
+      <a href="#/requests">Requests</a>
+    </nav>
+    <button id="sign-out">Sign out</button>
+  </header>
+  <main id="view" tabindex="-1"></main>
+</div>
+</body>
+</html>
